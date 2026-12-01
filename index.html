@@ -241,8 +241,9 @@
     </div>
 
     <div class="card lift hidden" id="migCard">
-      <h2>Hay una actualización del plan</h2>
-      <p class="small">Divide los gastos fijos en sus partes (seguros, comisiones, cuotas por tarjeta, servicios) con la tarjeta o el medio con que se pagan, separa combustible y peajes, y suma la historia real de agosto a octubre. Los gastos que ya cargaste no se tocan. Los montos de seguros, comisiones, cuotas, servicios y movilidad de noviembre a junio se reemplazan por los del detalle.</p>
+      <h2 id="migTitulo">Hay una actualización del plan</h2>
+      <p class="small" id="migTexto3">Plan corregido de diciembre a junio con los resúmenes de noviembre: cuotas reales de cada tarjeta (incluye la tarjeta de crédito de Mercado Pago y la Mastercard de BBVA), seguros y comisiones actualizados, la publicidad del recetario de noviembre, el saldo de la plomería, nuevos rubros (Fiestas, Farmacia y salud, Mascotas), combustible ajustado a lo real, sin compras nuevas en cuotas hasta abril, el plan de autos (Agile en cuotas, Ranger a la venta) y noviembre real en Evolución. No toca los gastos cargados ni el plan de noviembre.</p>
+      <p class="small" id="migTexto2">Divide los gastos fijos en sus partes (seguros, comisiones, cuotas por tarjeta, servicios) con la tarjeta o el medio con que se pagan, separa combustible y peajes, y suma la historia real de agosto a octubre. Los gastos que ya cargaste no se tocan. Los montos de seguros, comisiones, cuotas, servicios y movilidad de noviembre a junio se reemplazan por los del detalle.</p>
       <button class="btn" id="btnMigrar">Actualizar plan</button>
     </div>
 
@@ -276,7 +277,7 @@
         <h2>Detalle por mes</h2>
         <div class="evhead"><span>Mes</span><span>Ingresos</span><span>Gastos</span><span>Diferencia</span></div>
         <div id="evTabla"></div>
-        <p class="legend" style="margin-top:12px">Agosto a octubre: movimientos reales de la cuenta Santander (y de Mercado Pago en octubre); las tarjetas figuran por lo que se pagó ese mes. Las transferencias de Vir de fin de mes cuentan para el mes siguiente. Desde noviembre: el plan (sin el ahorro, que no es un gasto).</p>
+        <p class="legend" style="margin-top:12px">Meses marcados "real": movimientos de las cuentas bancarias (y de Mercado Pago cuando hay resumen); las tarjetas figuran por lo que se pagó ese mes. Las transferencias de Vir de fin de mes cuentan para el mes siguiente. Meses marcados "plan": lo planificado, sin el ahorro (que no es un gasto).</p>
       </div>
     </div>
 
@@ -407,7 +408,7 @@ import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager
   setDoc, addDoc, deleteDoc, onSnapshot, query, where, writeBatch, serverTimestamp } from 'firebase/firestore';
 
 import { firebaseConfig, PERSONAS } from './config.js';
-const MEDIOS = ['Débito Santander', 'Visa Santander', 'Visa Galicia', 'Visa Galicia (ex HSBC)', 'Visa BBVA', 'Mercado Pago', 'Efectivo', 'Transferencia'];
+const MEDIOS = ['Débito Santander', 'Visa Santander', 'Visa Galicia', 'Visa Galicia (ex HSBC)', 'Visa BBVA', 'Mastercard BBVA', 'Mercado Pago', 'Mercado Pago crédito', 'Efectivo', 'Transferencia'];
 const MEDIOS_FIJOS = MEDIOS.concat(['Tarjetas (varias)']);
 // Medios de la primera versión de la app
 // Cualquier "Débito…" que no sea explícitamente otro banco es la cuenta Santander (la única de débito que usan)
@@ -416,6 +417,7 @@ function medioNorm(m) {
   if (!t) return 'Sin asignar';
   if (/^d[eé]bito/i.test(t) && !/galicia|bbva|mercado/i.test(t)) return 'Débito Santander';
   if (/^tarjeta de cr[eé]dito$/i.test(t)) return 'Tarjeta (sin especificar)';
+  if (/^qr$/i.test(t)) return 'Mercado Pago';
   return t;
 }
 const HOGAR = 'kovac';
@@ -563,7 +565,8 @@ function renderTodo(estructura) {
   $('mesTxt').textContent = nombreMes(S.mes);
   const sinPlan = S.rubrosListos && S.rubros.length === 0;
   $('seedCard').classList.toggle('hidden', !sinPlan);
-  $('migCard').classList.toggle('hidden', sinPlan || !S.rubrosListos || S.version === null || S.version >= 2);
+  $('migCard').classList.toggle('hidden', sinPlan || !S.rubrosListos || S.version === null || S.version >= 3);
+  $('migTexto2').classList.toggle('hidden', S.version === null || S.version >= 2);
   const c = calc();
   $('hBig').textContent = fmt(c.dispVar);
   const quedan = S.mes === mesDeHoy() ? ' · quedan ' + (diasDelMes(S.mes) - new Date().getDate()) + ' días' : '';
@@ -1117,19 +1120,98 @@ function aplicarPlanV2(lote, nuevo) {
   if (nuevo) lote.set(docFondo, FONDO_INI);
   lote.set(docApp, { version: 2 }, { merge: true });
 }
+
+// ---------- plan corregido diciembre 2026 (resúmenes de noviembre) ----------
+const MESES_V3 = ["2026-12", "2027-01", "2027-02", "2027-03", "2027-04", "2027-05", "2027-06"];
+const PLAN_V3 = [
+  ["sueldo-simon", "Sueldo Simón", 'ingreso', "Ingresos", "", [5000000, 5000000, 5000000, 5000000, 5000000, 5000000, 5000000]],
+  ["aguinaldo", "Medio aguinaldo", 'ingreso', "Ingresos", "", [2900000, 0, 0, 0, 0, 0, 0]],
+  ["bono", "Bono anual", 'ingreso', "Ingresos", "", [0, 0, 0, 0, 10500000, 0, 0]],
+  ["transf-vir", "Transferencia Vir", 'ingreso', "Ingresos", "", [3000000, 3000000, 3000000, 3000000, 3000000, 3000000, 3000000]],
+  ["alquiler", "Alquiler depto CABA", 'ingreso', "Ingresos", "", [563850, 563850, 563850, 592043, 592043, 592043, 621645]],
+  ["reintegro-personal", "Reintegro Personal depto", 'ingreso', "Ingresos", "", [96473, 96473, 96473, 96473, 96473, 96473, 96473]],
+  ["hipoteca", "Hipoteca UVA Santander", 'fijo', "Vivienda", "Débito Santander", [1359161, 1384985, 1411299, 1438114, 1465438, 1493282, 1521654]],
+  ["expensas", "Expensas (luz, agua, gym)", 'fijo', "Vivienda", "Transferencia", [1530000, 1530000, 1530000, 1530000, 1530000, 1530000, 1530000]],
+  ["plomeria", "Plomería baño (saldo)", 'fijo', "Vivienda", "Transferencia", [400000, 0, 0, 0, 0, 0, 0]],
+  ["arba", "ARBA plan patentes", 'fijo', "Impuestos", "Débito Santander", [1010162, 1010162, 0, 0, 0, 0, 0]],
+  ["patente-ranger", "Patente Ranger (al venderla)", 'fijo', "Impuestos", "Transferencia", [0, 0, 1500000, 0, 0, 0, 0]],
+  ["impuestos-usd", "Impuestos por compras en USD", 'fijo', "Impuestos", "Visa Galicia", [49609, 30000, 30000, 30000, 30000, 30000, 30000]],
+  ["cuotas-galicia", "Cuotas Visa Galicia", 'fijo', "Cuotas", "Visa Galicia", [450563, 398601, 106026, 47696, 47696, 47696, 0]],
+  ["cuotas-hsbc", "Cuotas Visa Galicia (ex HSBC)", 'fijo', "Cuotas", "Visa Galicia (ex HSBC)", [593699, 452060, 356878, 112452, 79302, 61468, 35780]],
+  ["cuotas-bbva", "Cuotas Visa BBVA", 'fijo', "Cuotas", "Visa BBVA", [201757, 201756, 22117, 0, 0, 0, 0]],
+  ["cuotas-bbva-mc", "Cuotas Mastercard BBVA", 'fijo', "Cuotas", "Mastercard BBVA", [36800, 36800, 0, 0, 0, 0, 0]],
+  ["cuotas-santander", "Cuotas Visa Santander", 'fijo', "Cuotas", "Visa Santander", [377097, 265992, 207731, 91201, 91201, 51479, 0]],
+  ["tarjeta-mp", "Tarjeta de crédito Mercado Pago (estimado)", 'fijo', "Cuotas", "Mercado Pago crédito", [200000, 100000, 60000, 40000, 40000, 30000, 30000]],
+  ["cuotas-nuevas", "Cuotas nuevas (estimado)", 'fijo', "Cuotas", "Tarjetas (varias)", [0, 0, 0, 0, 0, 100000, 200000]],
+  ["seguro-hogar", "Seguro hogar (Galicia)", 'fijo', "Seguros", "Visa Galicia", [266502, 266502, 266502, 266502, 266502, 266502, 266502]],
+  ["seguro-ranger", "Seguro auto Ranger (Fed. Patronal)", 'fijo', "Seguros", "Visa Santander", [183948, 183948, 183948, 0, 0, 0, 0]],
+  ["seguro-agile", "Seguro auto Agile (Fed. Patronal)", 'fijo', "Seguros", "Visa Santander", [74306, 74306, 74306, 74306, 0, 0, 0]],
+  ["seguro-civic", "Seguro auto Civic (a cotizar)", 'fijo', "Seguros", "Visa Santander", [0, 0, 0, 100000, 100000, 100000, 100000]],
+  ["seguro-fit", "Seguro auto Fit (a cotizar)", 'fijo', "Seguros", "Visa Santander", [0, 0, 0, 0, 100000, 100000, 100000]],
+  ["seguro-celular", "Seguro celular (SMG)", 'fijo', "Seguros", "Visa Santander", [19561, 19561, 19561, 19561, 19561, 19561, 19561]],
+  ["com-eminent", "Paquete Eminent Galicia", 'fijo', "Bancos", "Visa Galicia", [89700, 89700, 89700, 89700, 89700, 89700, 89700]],
+  ["com-hsbc", "Mantenimiento Visa ex HSBC", 'fijo', "Bancos", "Visa Galicia (ex HSBC)", [30499, 30499, 30499, 30499, 30499, 30499, 30499]],
+  ["com-bbva", "Comisión Black BBVA", 'fijo', "Bancos", "Visa BBVA", [95582, 95582, 95582, 0, 0, 0, 0]],
+  ["com-sorpresa", "Programa Sorpresa Santander", 'fijo', "Bancos", "Débito Santander", [6400, 0, 0, 0, 0, 0, 0]],
+  ["srv-personal", "Personal (celulares)", 'fijo', "Servicios", "Mercado Pago", [48015, 48015, 48015, 48015, 48015, 48015, 48015]],
+  ["srv-personal-depto", "Personal del depto (lo reintegra el inquilino)", 'fijo', "Servicios", "Visa Galicia", [98468, 98468, 98468, 98468, 98468, 98468, 98468]],
+  ["srv-directv", "DirecTV", 'fijo', "Servicios", "Mercado Pago", [52270, 52270, 52270, 52270, 52270, 52270, 52270]],
+  ["srv-disney", "Disney+", 'fijo', "Servicios", "Mercado Pago", [23999, 23999, 23999, 23999, 23999, 23999, 23999]],
+  ["srv-hbo", "HBO Max", 'fijo', "Servicios", "Visa Galicia", [13903, 13903, 13903, 13903, 13903, 13903, 13903]],
+  ["srv-usd", "Netflix, Spotify, Google y Claude (USD)", 'fijo', "Servicios", "Tarjetas (varias)", [81238, 81238, 81238, 81238, 81238, 81238, 81238]],
+  ["srv-prime", "Prime Video", 'fijo', "Servicios", "Visa Santander", [2723, 0, 0, 0, 0, 0, 0]],
+  ["srv-pedidosya", "PedidosYa Plus", 'fijo', "Servicios", "Visa Santander", [6890, 6890, 6890, 6890, 6890, 6890, 6890]],
+  ["srv-recorte", "Recorte de servicios a definir", 'fijo', "Servicios", "", [0, -77000, -77000, -77000, -77000, -77000, -77000]],
+  ["publicidad-recetario", "Publicidad recetario (Meta, con tarjeta personal)", 'fijo', "Otros", "Visa Galicia", [597781, 0, 0, 0, 0, 0, 0]],
+  ["movilidad", "Combustible", 'variable', "Movilidad", "", [550000, 450000, 550000, 550000, 550000, 550000, 550000]],
+  ["peajes", "Peajes", 'variable', "Movilidad", "", [120000, 120000, 120000, 120000, 120000, 120000, 120000]],
+  ["super", "Súper y almacén", 'variable', "Casa", "", [800000, 800000, 800000, 800000, 800000, 800000, 800000]],
+  ["fiestas", "Fiestas (comida y bebida)", 'variable', "Casa", "", [400000, 0, 0, 0, 0, 0, 0]],
+  ["farmacia", "Farmacia y salud", 'variable', "Casa", "", [120000, 120000, 120000, 120000, 120000, 120000, 120000]],
+  ["mascotas", "Mascotas", 'variable', "Casa", "", [80000, 80000, 80000, 80000, 80000, 80000, 80000]],
+  ["peon", "Peón", 'variable', "Casa", "", [180000, 180000, 180000, 180000, 180000, 180000, 180000]],
+  ["comercios", "Comercios sin QR", 'variable', "Casa", "", [50000, 50000, 50000, 50000, 50000, 50000, 50000]],
+  ["comida", "Comida afuera y salidas", 'variable', "Salidas", "", [120000, 120000, 120000, 120000, 120000, 120000, 120000]],
+  ["regalos", "Regalos", 'variable', "Otros", "", [500000, 0, 0, 0, 0, 0, 0]],
+  ["imprevistos", "Imprevistos", 'variable', "Otros", "", [400000, 400000, 400000, 400000, 400000, 400000, 400000]],
+  ["compras-cuotas", "Compras en cuotas", 'control', "Cuotas", "", [0, 0, 0, 0, 300000, 300000, 300000]]
+];
+const AHORRO_V3 = [200000, 0, 0, 1900000, 12400000, 1800000, 1900000];
+// USD: dic y ene 2.000 al Agile; feb venta Ranger 17.500 − Civic 13.000 − gastos 700 − saldo Agile 2.500; abr venta Agile 6.000 − Fit 13.000 − gastos 500
+const USD_V3 = [-2000, -2000, 1300, 0, -7500, 0, 0];
+const FONDO_V3 = { saldoInicialUsd: 6508, mesInicial: '2026-12', reservaUsd: 1500, tipoCambio: 1575, metaUsd: 15900 };
+const HIST_NOV = { ingresos: { 'Sueldo Simón': 5588700, 'Transferencias Vir (fin de octubre)': 3800000, 'Alquiler depto (con reintegro Personal)': 633473, 'Promos y reintegros': 103782 },
+  egresos: { 'Hipoteca': 1330692, 'Expensas': 1529986, 'ARBA plan patentes': 1010162, 'Pago de tarjetas': 3328891, 'Cargas a Mercado Pago (incluye tarjeta MP)': 968000,
+    'Compras con débito': 936089, 'Pagos a personas (plomería, peón, otros)': 852700, 'Efectivo (peón, nafta)': 160000, 'Comisiones Santander': 6400 },
+  nota: 'Cerró en cero porque Vir transfirió $3,8M (no $3M) y se vendieron USD 357 (MEP) para los pagos de fin de mes. Lo gastado con tarjeta en noviembre (publicidad del recetario, cuotas nuevas, compras de cumpleaños) se paga en diciembre.' };
+function aplicarPlanV3(lote) {
+  const base = S.rubros.length;
+  PLAN_V3.forEach(([id, nombre, tipo, grupo, medio], i) =>
+    lote.set(doc(colRubros, id), { nombre, tipo, grupo, medio, orden: 100 + i, activo: true }, { merge: true }));
+  MESES_V3.forEach((m, k) => {
+    const montos = {};
+    PLAN_V3.forEach(([id, , , , , v]) => (montos[id] = v[k]));
+    ['servicios', 'seguros', 'comisiones', 'cuotas-anteriores'].forEach((id) => (montos[id] = 0));
+    lote.set(doc(colMeses, m), { montos, ahorro: AHORRO_V3[k], usd: USD_V3[k] }, { merge: true });
+  });
+  lote.set(doc(colHist, '2026-11'), HIST_NOV);
+  lote.set(docFondo, FONDO_V3, { merge: true });
+  lote.set(docApp, { version: 3 }, { merge: true });
+}
+
 $('btnSeed').onclick = async () => {
   const b = $('btnSeed'); b.disabled = true; b.textContent = 'Cargando…';
   try {
     const ya = await getDocs(colRubros);
     if (!ya.empty) { toast('Ya hay rubros cargados'); return; }
-    const lote = writeBatch(db); aplicarPlanV2(lote, true); await lote.commit();
+    const lote = writeBatch(db); aplicarPlanV2(lote, true); aplicarPlanV3(lote); await lote.commit();
     toast('Plan cargado');
   } catch (e) { toast('No se pudo cargar: ' + e.message, true); }
   finally { b.disabled = false; b.textContent = 'Cargar plan inicial'; }
 };
 $('btnMigrar').onclick = async () => {
   const b = $('btnMigrar'); b.disabled = true; b.textContent = 'Actualizando…';
-  try { const lote = writeBatch(db); aplicarPlanV2(lote, false); await lote.commit(); toast('Plan actualizado'); }
+  try { const lote = writeBatch(db); if ((S.version || 1) < 2) aplicarPlanV2(lote, false); aplicarPlanV3(lote); await lote.commit(); toast('Plan actualizado'); }
   catch (e) { toast('No se pudo actualizar: ' + e.message, true); }
   finally { b.disabled = false; b.textContent = 'Actualizar plan'; }
 };
